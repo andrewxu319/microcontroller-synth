@@ -5,8 +5,6 @@
 #include <atomic>
 #include <new>
 
-// https://andreleite.com/posts/2025/deque/work-stealing-deque-part-1-locks-and-contention/
-
 namespace synthesis {
 	template <typename T, size_t N> // N must be power of 2
 	class AtomicCircularDeque {
@@ -68,7 +66,7 @@ namespace synthesis {
 #endif
 			uint32_t front_local{ front.load(std::memory_order_relaxed) };
 			uint32_t back_local{ back.load(std::memory_order_relaxed) };
-			if (front_local >= back_local) {
+			if (front_local >= back_local) { // empty
 				return 1;
 			}
 
@@ -104,5 +102,8 @@ namespace synthesis {
 			std::atomic<uint32_t> front;
 		alignas(std::hardware_destructive_interference_size)
 			std::atomic<uint32_t> back; // next EMPTY entry. not inclusive. > front
+		// empty if they are equal
 	};
 }
+
+// simplest: front exclusive, back inclusive

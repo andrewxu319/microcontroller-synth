@@ -72,14 +72,15 @@ void Scheduler::worker_loop(std::stop_token stop_token, std::shared_ptr<std::bar
 #ifdef TRACY_ENABLE
                         ZoneScopedN;
 #endif
-                        uint32_t local_task_publish_counter{ task_publish_counter.load(std::memory_order_acquire) };
-                        num_idle_threads.fetch_add(1, std::memory_order_relaxed);
-                        if (tasks_remaining.load(std::memory_order_acquire) > 0 && data.work_deque.empty()) {
-                            task_publish_counter.wait(local_task_publish_counter, std::memory_order_acquire);
-                        }
+                        //uint32_t local_task_publish_counter{ task_publish_counter.load(std::memory_order_acquire) };
+                        //num_idle_threads.fetch_add(1, std::memory_order_relaxed);
+                        //if (tasks_remaining.load(std::memory_order_acquire) > 0 && data.work_deque.empty()) {
+                        //    task_publish_counter.wait(local_task_publish_counter, std::memory_order_acquire);
+                        //}
 
-                        num_idle_threads.fetch_sub(1, std::memory_order_relaxed);
+                        //num_idle_threads.fetch_sub(1, std::memory_order_relaxed);
                         fail_counter = 0;
+                        std::this_thread::yield();
                     }
                     // rng
                     if (worker_data[target].work_deque.pop_front(&current_task) == 0) {
@@ -101,18 +102,19 @@ void Scheduler::worker_loop(std::stop_token stop_token, std::shared_ptr<std::bar
                     }
                 }
                 if (tasks_remaining.fetch_sub(1, std::memory_order_release) == 1) { // fetch_sub returns previous value
-                    if (num_idle_threads.load(std::memory_order_acquire) > 0) {
-                        task_publish_counter.fetch_add(1, std::memory_order_release);
-                        task_publish_counter.notify_all(); // wake up idle threads so they don't get stuck forever, even when the next buffer comes
-                    }
+                    // // uncomment this for sleep on idle instead of yield
+                    //if (num_idle_threads.load(std::memory_order_acquire) > 0) {
+                    //    task_publish_counter.fetch_add(1, std::memory_order_release);
+                    //    task_publish_counter.notify_all(); // wake up idle threads so they don't get stuck forever, even when the next buffer comes
+                    //}
                     buffer_ready.store(true, std::memory_order_release);
                     buffer_ready.notify_one();
-                } else if (current_task->outputs.size() > 1) {
+                } /*else if (current_task->outputs.size() > 1) { // uncomment this for sleep on idle instead of yield
                     if (num_idle_threads.load(std::memory_order_acquire) > 0) {
                         task_publish_counter.fetch_add(1, std::memory_order_release);
                         task_publish_counter.notify_all();
                     }
-                }
+                }*/
             }
         }
 
