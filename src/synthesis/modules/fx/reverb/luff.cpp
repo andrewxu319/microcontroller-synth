@@ -51,6 +51,25 @@ void Luff::init() {
 	mixer.init();
 }
 
+// need to do all this otherwise compilation gets stuck forever in release build when using eigen matrix multiply
+#ifndef TEENSY
+void Luff::mix_channels() {
+	const float_s* in{ delay_line.get_out_bufs()[0].data() };
+	for (uint8_t i{}; i < NUM_CHANNELS; i++) {
+		for (int n{}; n < config::buffer_size; n++) {
+			output_channels(i, n) = 0;
+		}
+		for (uint8_t k{}; k < NUM_CHANNELS; k++) {
+			const float_s m{ mixing_matrix(i, k) };
+			const float_s* row{ in + k * config::buffer_size };
+			for (int n{}; n < config::buffer_size; n++) {
+				output_channels(i, n) += m * row[n];
+			}
+		}
+	}
+}
+#endif
+
 void Luff::generate_buf() {
 	float_s decay_buf_sum[config::buffer_size];
 	bool decay_mods{ sum_bufs(BufType::DECAY, decay_buf_sum, decay) };
@@ -66,16 +85,14 @@ void Luff::generate_buf() {
 	buffers_matrix.pData = const_cast<float_s*>(delay_line.get_out_bufs()[0].data()); // pointer to array of arrays (matrix)
 	arm_mat_mult_f32(&mixing_matrix, &buffers_matrix, &output_channels);
 #else
-	// using BuffersMatrix = Eigen::Matrix<float_s, NUM_CHANNELS, config::buffer_size, Eigen::RowMajor>;
-	Eigen::Map<const BuffersMatrix> buffers_matrix{ delay_line.get_out_bufs()[0].data() }; // pointer to array of arrays (matrix)
-	output_channels = mixing_matrix * buffers_matrix;
+	mix_channels();
 #endif
 
 	mixer.generate_buf();
 
 	memcpy(out_buf, mixer.get_out_buf(), config::buffer_size * sizeof(float_s));
 
-	mix_dry_wet();	
+	mix_dry_wet();
 	Module::generate_buf();
 }
 
@@ -89,8 +106,8 @@ void Luff::set_diffuser_delays(std::initializer_list<double> values_ms) {
 void Luff::set_feedback(float_s value) {
 	avg_feedback = value;
 	constexpr float_s feedback_half_range{ 0.05f }; // temporary magic number
-	float_s upper_bound{ value - feedback_half_range };
-	float_s lower_bound{ value + feedback_half_range };
+	float_s lower_bound{ value - feedback_half_range };
+	float_s upper_bound{ value + feedback_half_range };
 
 	delay_line.set_feedback(upper_bound, 0);
 	delay_line.set_feedback(lower_bound, 1);
@@ -98,7 +115,9 @@ void Luff::set_feedback(float_s value) {
 	double window_size{ (upper_bound - lower_bound) / (NUM_CHANNELS - 1) };
 	double next_window_lower_bound{ lower_bound + window_size / 2 };
 	for (uint8_t i{ 2 }; i < NUM_CHANNELS; i++) {
-		delay_line.set_feedback(utils::rng_uniform<float_s>(next_window_lower_bound, next_window_lower_bound += window_size), i);
+		double next_window_upper_bound{ next_window_lower_bound + window_size };
+		delay_line.set_feedback(utils::rng_uniform<float_s>(next_window_lower_bound, next_window_upper_bound), i);
+		next_window_lower_bound = next_window_upper_bound;
 	}
 	set_decay_time(decay); // DECAY TIME
 }

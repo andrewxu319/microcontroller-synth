@@ -29,6 +29,10 @@ namespace synthesis {
 		void set_mixing_matrix(MixingMatrix type);
 
 	private:
+#ifndef TEENSY
+		void mix_channels();
+#endif
+
 		static constexpr uint8_t NUM_CHANNELS{ 8 };
 		std::vector<std::unique_ptr<MultichannelDiffuser>> diffusers;
 		DelayLine delay_line; // multichannel
